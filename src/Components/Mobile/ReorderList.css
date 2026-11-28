@@ -1,0 +1,21 @@
+.m_reorder_bar {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.5rem 1.25rem;
+  background-color: var(--tertiary-bg-color);
+  color: var(--playlist-accent-color);
+}
+
+.m_drag_handle {
+  touch-action: none;   /* a finger on the handle drags instead of scrolling */
+  cursor: grab;
+}
+
+.m_row_dragging {
+  background-color: color-mix(in srgb, var(--playlist-accent-color) 18%, transparent);
+}

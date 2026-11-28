@@ -21,6 +21,7 @@ import { TransferScreen } from "../TransferScreen";
 export type MobileActions = {
   createPlaylist: (name: string) => void;
   deletePlaylist: (playlist: Playlist) => void;
+  duplicatePlaylist: (playlist: Playlist) => void;
   renamePlaylist: (playlist: Playlist, newName: string) => void;
   movePlaylist: (playlist: Playlist, direction: "up" | "down") => void;
   setCover: (playlist: Playlist, cover: string | null) => void;
@@ -62,6 +63,10 @@ function MobileShell({ playlists, songs, player, onColorsChange, actions, backOn
   const [viewedPlaylistId, setViewedPlaylistId] = useState<string | null>(null);
   const viewedPlaylist = playlists.find(p => p.id === viewedPlaylistId) ?? null;
 
+  // which list is being reorganized by dragging (null = none)
+  const [reorder, setReorder] = useState<"playlists" | "songs" | null>(null);
+  useEffect(() => { setReorder(null); }, [nav.screen]);
+
   const [modal, setModalRaw] = useState<Modal>(null);
   const modalRef = useRef<Modal>(null);   // always-current copy, read right after an action runs
 
@@ -100,7 +105,7 @@ function MobileShell({ playlists, songs, player, onColorsChange, actions, backOn
 
   const [importing, setImporting] = useState(false);
 
-  const showFab = nav.screen === "playlists" || (nav.screen === "songs" && viewedPlaylist !== null);
+  const showFab = (nav.screen === "playlists" || (nav.screen === "songs" && viewedPlaylist !== null)) && reorder === null;
 
   function onFab() {
     if (nav.screen === "playlists") {
@@ -162,24 +167,21 @@ function MobileShell({ playlists, songs, player, onColorsChange, actions, backOn
   }
 
   function playlistMenuActions(p: Playlist): SheetAction[] {
-    const index = playlists.findIndex(x => x.id === p.id);
     const list: SheetAction[] = [
       { label: "Rename", onPick: () => setModal({
           kind: "prompt", title: "Rename playlist", initial: p.name,
           onSubmit: (name) => actions.renamePlaylist(p, name),
       }) },
       { label: p.cover ? "Change cover image" : "Set cover image", onPick: () => chooseCover(p) },
+      { label: "Duplicate playlist", onPick: () => actions.duplicatePlaylist(p) },
     ];
-    if (index > 0) list.push({ label: "Move up", onPick: () => actions.movePlaylist(p, "up") });
-    if (index < playlists.length - 1) list.push({ label: "Move down", onPick: () => actions.movePlaylist(p, "down") });
+    if (playlists.length > 1) list.push({ label: "Reorganize", onPick: () => setReorder("playlists") });
     list.push({ label: "Delete", danger: true, onPick: () => actions.deletePlaylist(p) });
     return list;
   }
 
   function songMenuActions(s: Song): SheetAction[] {
     if (!viewedPlaylist) return [];
-    const index = viewedPlaylist.songIds.indexOf(s.id);
-    const last = viewedPlaylist.songIds.length - 1;
     const list: SheetAction[] = [
       { label: "Rename song", onPick: () => setModal({
           kind: "prompt", title: "Rename song", initial: s.name,
@@ -191,8 +193,7 @@ function MobileShell({ playlists, songs, player, onColorsChange, actions, backOn
       }) },
       { label: s.cover ? "Change cover" : "Add cover", onPick: () => chooseSongCover(s) },
     ];
-    if (index > 0) list.push({ label: "Move up", onPick: () => actions.moveSong(s, viewedPlaylist, "up") });
-    if (index < last) list.push({ label: "Move down", onPick: () => actions.moveSong(s, viewedPlaylist, "down") });
+    if (viewedPlaylist.songIds.length > 1) list.push({ label: "Reorganize", onPick: () => setReorder("songs") });
     if (playlists.length > 1) list.push({ label: "Add to another playlist", onPick: () => setModal({ kind: "copyPicker", song: s }) });
     list.push({ label: "Remove from playlist", danger: true, onPick: () => actions.removeSong(s, viewedPlaylist) });
     return list;
@@ -232,6 +233,9 @@ function MobileShell({ playlists, songs, player, onColorsChange, actions, backOn
                 playlists={playlists}
                 onOpen={(p) => { setViewedPlaylistId(p.id); nav.push("songs"); }}
                 onMenu={(p) => setModal({ kind: "playlistMenu", playlist: p })}
+                reorder={reorder === "playlists"
+                  ? { onMove: actions.movePlaylist, onDone: () => setReorder(null) }
+                  : undefined}
               />
             )}
             {nav.screen === "songs" && viewedPlaylist && (
@@ -241,6 +245,9 @@ function MobileShell({ playlists, songs, player, onColorsChange, actions, backOn
                 playingSongId={player.currentSong?.id ?? null}
                 onPlay={(song) => { player.playSong(song, viewedPlaylist); nav.push("player"); }}
                 onMenu={(song) => setModal({ kind: "songMenu", song })}
+                reorder={reorder === "songs"
+                  ? { onMove: (song, direction) => actions.moveSong(song, viewedPlaylist, direction), onDone: () => setReorder(null) }
+                  : undefined}
               />
             )}
             {nav.screen === "player" && <MobilePlayerScreen player={player} />}

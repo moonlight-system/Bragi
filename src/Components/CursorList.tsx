@@ -69,10 +69,11 @@ function CursorList<T>({
 
     const [menu, setMenu] = useState<{ key: string; x: number; y: number } | null>(null);
 
-    // --- drag to reorder (hold Shift, press a row, move the mouse) ---
+    // --- drag to reorder (hold Shift, or turn on "Reorganize" in the menu; press a row, move the mouse) ---
     const [shiftHeld, setShiftHeld] = useState(false);
+    const [reorganizing, setReorganizing] = useState(false);
     const [draggingKey, setDraggingKey] = useState<string | null>(null);
-    const dragMode = shiftHeld && !!onReorder && mode === "idle";
+    const dragMode = (shiftHeld || reorganizing) && !!onReorder && mode === "idle";
     const handlesVisible = dragMode || draggingKey !== null;   // true = handles replace the ⋮ buttons
     const dragIndexRef = useRef<number | null>(null);          // row being dragged (follows the item as it swaps)
     const swapPendingRef = useRef(false);                      // a swap was requested but not rendered yet
@@ -91,6 +92,24 @@ function CursorList<T>({
         if (mode === "creating") inputRef.current?.focus();
         onModeChange?.(mode);
     }, [mode]);
+
+    // reordering became impossible (search, sort by artist...): leave the mode
+    useEffect(() => {
+        if (!onReorder) setReorganizing(false);
+    }, [onReorder]);
+
+    // Escape leaves the reorganize mode. Capture phase = runs before the other Escape listeners
+    useEffect(() => {
+        if (!reorganizing) return;
+        function onKeyDown(e: KeyboardEvent) {
+            if (e.key === "Escape" && !menu) {
+                e.stopPropagation();
+                setReorganizing(false);
+            }
+        }
+        window.addEventListener("keydown", onKeyDown, true);
+        return () => window.removeEventListener("keydown", onKeyDown, true);
+    }, [reorganizing, menu]);
 
     // is Shift currently held? (blur covers releasing it while the window is unfocused)
     useEffect(() => {
@@ -184,7 +203,7 @@ function CursorList<T>({
 
     // lists with nothing to offer (the copy picker) get no ⋮ button
     const menuAvailable =
-        !!onDelete || (extraActions?.length ?? 0) > 0 || (editableFields?.some(f => f.label) ?? false);
+        !!onDelete || !!onReorder || (extraActions?.length ?? 0) > 0 || (editableFields?.some(f => f.label) ?? false);
 
     function openMenu(item: T, x: number, y: number) {
         if (mode !== "idle") return;
@@ -201,6 +220,12 @@ function CursorList<T>({
             entries.push({
                 label: typeof action.label === "function" ? action.label(item) : action.label,
                 onSelect: () => action.onSelect(item),
+            });
+        }
+        if (onReorder) {
+            entries.push({
+                label: reorganizing ? "Stop reorganizing" : "Reorganize",
+                onSelect: () => setReorganizing(v => !v),
             });
         }
         if (onDelete) entries.push({ label: deleteLabel, danger: true, onSelect: () => onDelete(item) });
@@ -251,6 +276,7 @@ function CursorList<T>({
                                     onClick={() => {
                                         if (suppressClickRef.current) return;
                                         if (mode !== "idle") return;
+                                        if (reorganizing) return;   // in reorganize mode a click doesn't open / play
                                         onActivate?.(item);
                                     }}
                                     onContextMenu={(e) => {

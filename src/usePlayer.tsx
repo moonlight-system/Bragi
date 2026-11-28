@@ -49,6 +49,10 @@ function ensureAudioGraph(): AudioGraph {
   analyser.connect(gain);
   gain.connect(ctx.destination);
 
+  // the system's output device changed (headphones turned off...): pause instead of
+  // suddenly playing on the speakers. Not every webview fires this event.
+  (ctx as any).addEventListener?.('sinkchange', () => audio.pause());
+
   graph = { ctx, source, analyser, gain };
   return graph;
 }
@@ -144,6 +148,41 @@ function usePlayer(songs: Song[]) {
       audio.removeEventListener('durationchange', onMeta);
       audio.removeEventListener('seeked', onMeta);
     };
+  }, []);
+
+  // an output device disappeared (headphones turned off or unplugged): pause.
+  // Best effort: some webviews hide device ids, in which case only a drop in the device count shows.
+  useEffect(() => {
+    const devices = navigator.mediaDevices;
+    if (!devices?.enumerateDevices || !devices.addEventListener) return;
+
+    type Snapshot = { count: number; ids: string[] };
+    async function read(): Promise<Snapshot | null> {
+      try {
+        const outputs = (await devices.enumerateDevices()).filter(d => d.kind === 'audiooutput');
+        return {
+          count: outputs.length,
+          ids: outputs.map(d => d.deviceId).filter(id => id && id !== 'default' && id !== 'communications'),
+        };
+      } catch { return null; }
+    }
+
+    let known: Snapshot | null = null;
+    read().then(s => { if (known === null) known = s; });
+
+    async function onChange() {
+      const now = await read();
+      if (!now) return;
+      const before = known;
+      known = now;
+      if (!before) return;
+      if (now.count < before.count || before.ids.some(id => !now.ids.includes(id))) {
+        audio.pause();
+      }
+    }
+
+    devices.addEventListener('devicechange', onChange);
+    return () => devices.removeEventListener('devicechange', onChange);
   }, []);
 
   // read the next song into memory while the current one plays

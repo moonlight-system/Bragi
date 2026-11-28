@@ -195,6 +195,24 @@ function App() {
     setPlaylists(prev => prev.filter(item => item.id !== playlistToRemove.id));
   }
 
+  // the copy shares the same songs (no file is duplicated) and sits right under the original
+  function duplicatePlaylist(source: Playlist) {
+    setPlaylists(prev => {
+      const index = prev.findIndex(p => p.id === source.id);
+      if (index === -1) return prev;
+      const original = prev[index];
+      const copy: Playlist = {
+        ...original,
+        id: newId(),
+        name: `${original.name} (copy)`,
+        songIds: [...original.songIds],
+      };
+      const next = [...prev];
+      next.splice(index + 1, 0, copy);
+      return next;
+    });
+  }
+
   function renamePlaylist(playlistToRename: Playlist, newName: string) {
     setPlaylists(prev =>
       prev.map(item =>
@@ -338,6 +356,7 @@ function App() {
           actions={{
             createPlaylist,
             deletePlaylist,
+            duplicatePlaylist,
             renamePlaylist,
             movePlaylist,
             setCover: setPlaylistCover,
@@ -372,6 +391,7 @@ function App() {
           onViewedPlaylistIdChange={setViewedPlaylistId}
           onCreatePlaylist={createPlaylist}
           onDeletePlaylist={deletePlaylist}
+          onDuplicatePlaylist={duplicatePlaylist}
           onRenamePlaylist={renamePlaylist}
           onMovePlaylist={movePlaylist}
           onSetPlaylistCover={setPlaylistCover}

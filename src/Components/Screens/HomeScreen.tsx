@@ -47,6 +47,7 @@ function HomeScreen({
   onViewedPlaylistIdChange,
   onCreatePlaylist,
   onDeletePlaylist,
+  onDuplicatePlaylist,
   onRenamePlaylist,
   onMovePlaylist,
   onSetPlaylistCover,
@@ -67,6 +68,7 @@ function HomeScreen({
   onViewedPlaylistIdChange: (id: string | null) => void;
   onCreatePlaylist: (name: string) => void;
   onDeletePlaylist: (playlist: Playlist) => void;
+  onDuplicatePlaylist: (playlist: Playlist) => void;
   onRenamePlaylist: (playlist: Playlist, newName: string) => void;
   onMovePlaylist: (playlist: Playlist, direction: "up" | "down") => void;
   onSetPlaylistCover: (playlist: Playlist, cover: string | null) => void;
@@ -253,6 +255,7 @@ function HomeScreen({
             ref={playlistListRef}
             editableFields={[{ id: "name", label: "Rename playlist", onCommit: onRenamePlaylist }]}
             extraActions={[
+              { label: "Duplicate playlist", onSelect: onDuplicatePlaylist },
               { label: (p) => (p.cover ? "Change cover image" : "Set cover image"), onSelect: chooseCover },
               { label: "Remove cover image", visible: (p) => !!p.cover, onSelect: (p) => onSetPlaylistCover(p, null) },
             ]}

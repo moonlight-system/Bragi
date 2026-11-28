@@ -4,9 +4,12 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.ServiceInfo
+import android.media.AudioManager
 import android.os.Build
 import android.os.IBinder
 import android.support.v4.media.MediaMetadataCompat
@@ -58,6 +61,16 @@ class MediaPlaybackService : Service() {
 
     private lateinit var session: MediaSessionCompat
 
+    // sent by the system when the output is about to switch to the speaker
+    // (Bluetooth headphones turned off, wired headset unplugged...): pause
+    private val noisyReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent?.action == AudioManager.ACTION_AUDIO_BECOMING_NOISY) {
+                onCommand?.invoke("pause", 0.0)
+            }
+        }
+    }
+
     private var artCache: Bitmap? = null
     private var artCacheColor = 0
     private var artCacheAccent = 0
@@ -96,6 +109,12 @@ class MediaPlaybackService : Service() {
     override fun onCreate() {
         super.onCreate()
         instance = this
+        ContextCompat.registerReceiver(
+            this,
+            noisyReceiver,
+            IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY),
+            ContextCompat.RECEIVER_NOT_EXPORTED,
+        )
         if (Build.VERSION.SDK_INT >= 26) {
             val manager = getSystemService(NotificationManager::class.java)
             manager.deleteNotificationChannel("bragi_playback")   // the old silent channel
@@ -222,6 +241,7 @@ class MediaPlaybackService : Service() {
 
     override fun onDestroy() {
         instance = null
+        try { unregisterReceiver(noisyReceiver) } catch (e: IllegalArgumentException) {}
         session.release()
         super.onDestroy()
     }
